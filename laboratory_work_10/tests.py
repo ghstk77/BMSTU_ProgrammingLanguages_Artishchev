@@ -1,35 +1,43 @@
+from pathlib import Path
+
 from lexer import LexError, Lexer
 
 
 VALID = (
-    ('программа name {} конец', 'KW ID SEP SEP END'),
-    ('abc _v2', 'ID ID'),
-    ('0 42', 'INT INT'),
-    ('0xFE 0b101', 'HEX BIN'),
-    ('3.14 .5 1e-5 2.5E+3', 'FLOAT FLOAT FLOAT FLOAT'),
-    (r'"a\n\t\"\\"', 'STR'),
-    ('+= ++ <= != && ||', 'OP OP OP OP OP OP'),
-    ('( ) { } [ ] , ; . :', 'SEP SEP SEP SEP SEP SEP SEP SEP SEP SEP'),
-    ('x /* a */ // b\n y', 'ID ID'),
-    ('x /* a /* b /* c */ */ d */ y', 'ID ID'),
+    ('01_program.src', 'KW ID SEP SEP END'),
+    ('02_identifiers.src', 'ID ID'),
+    ('03_integers.src', 'INT INT'),
+    ('04_bases.src', 'HEX BIN'),
+    ('05_floats.src', 'FLOAT FLOAT FLOAT FLOAT'),
+    ('06_string.src', 'STR'),
+    ('07_operators.src', 'OP OP OP OP OP OP'),
+    ('08_separators.src', 'SEP SEP SEP SEP SEP SEP SEP SEP SEP SEP'),
+    ('09_comments.src', 'ID ID'),
+    ('10_nested_comments.src', 'ID ID'),
 )
 
 INVALID = (
-    ('/* a /* b */', 1, 1, 'незакрытый блочный комментарий'),
-    ('/* * /', 1, 1, 'незакрытый блочный комментарий'),
-    ('0b102', 1, 5, 'недопустимый символ в числе'),
-    ('1e+', 1, 4, 'ожидается цифра в экспоненте'),
-    (r'"a\q"', 1, 3, 'неизвестная escape-последовательность'),
+    ('11_unclosed_comment.src', 1, 1, 'незакрытый блочный комментарий'),
+    ('12_split_closer.src', 1, 1, 'незакрытый блочный комментарий'),
+    ('13_bad_binary.src', 1, 5, 'недопустимый символ в числе'),
+    ('14_bad_exponent.src', 1, 4, 'ожидается цифра в экспоненте'),
+    ('15_bad_escape.src', 1, 3, 'неизвестная escape-последовательность'),
 )
+
+
+def read_example(filename):
+    return (Path(__file__).with_name('tests') / filename).read_text(encoding='utf-8')
 
 
 def run_tests():
     results = []
-    for source, expected in VALID:
+    for filename, expected in VALID:
+        source = read_example(filename)
         tokens = Lexer(source).tokenize()
         assert ' '.join(token.type for token in tokens) == expected + ' EOF'
         results.append((source, tokens))
-    for source, line, col, message in INVALID:
+    for filename, line, col, message in INVALID:
+        source = read_example(filename)
         try:
             Lexer(source).tokenize()
         except LexError as error:
@@ -37,10 +45,11 @@ def run_tests():
             results.append((source, str(error)))
         else:
             raise AssertionError(source)
-    extra = Lexer('*/').tokenize()
+    extra_source = read_example('16_extra_closer.src')
+    extra = Lexer(extra_source).tokenize()
     assert [(token.type, token.value, token.col) for token in extra] == [('OP', '*', 1), ('OP', '/', 2), ('EOF', '', 3)]
-    assert Lexer('x /* a\n /* b */\n */ y').tokenize()[1].line == 3
-    return results + [('*/', extra)]
+    assert Lexer(read_example('17_comment_lines.src')).tokenize()[1].line == 3
+    return results + [(extra_source, extra)]
 
 
 if __name__ == '__main__':
