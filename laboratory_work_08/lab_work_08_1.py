@@ -1,24 +1,35 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
-from decimal import Decimal
+from decimal import Decimal, localcontext
+from fractions import Fraction
 from math import fsum, isfinite, log1p, ulp
 
 
 def series(x, epsilon):
-    precise = x < 1.01 and epsilon < 1e-8
-    if precise:
-        x, epsilon = Decimal(x), Decimal(epsilon)
-    q = (1 / x) ** 2
-    term = 2 / x
+    if x < 1.05 or epsilon < 1e-12:
+        with localcontext() as context:
+            tolerance = Decimal(epsilon)
+            context.prec = max(34, 16 - tolerance.adjusted())
+            argument = 1 / Decimal(x)
+            multiplier = 1
+            while argument > Decimal('0.8'):
+                argument /= 1 + (1 - argument * argument).sqrt()
+                multiplier *= 2
+            return float(multiplier * taylor(argument, tolerance / multiplier))
+    return taylor(1 / x, epsilon)
+
+
+def taylor(argument, epsilon):
+    q = argument * argument
+    term = 2 * argument
     terms = [term]
     n = 1
-    while n <= 400000:
+    while True:
         term *= q * (2 * n - 1) / (2 * n + 1)
         if term <= epsilon * (1 - q):
-            return float(sum(terms)) if precise else fsum(terms)
+            return sum(terms) if isinstance(argument, Decimal) else fsum(terms)
         terms.append(term)
         n += 1
-    raise ValueError("Начало интервала слишком близко к 1 для заданной точности.")
 
 
 def sample(start, end, step, epsilon, shift):
@@ -26,9 +37,7 @@ def sample(start, end, step, epsilon, shift):
         raise ValueError('Введите конечные числа.')
     if not 1 < start < end or step <= 0 or epsilon <= 0:
         raise ValueError('Нужно 1 < X нач < X кон, dx > 0 и ε > 0.')
-    if epsilon < 1e-14 or not isfinite((end - start) / step) or (end - start) / step > 20000:
-        raise ValueError('Введите ε не меньше 10⁻¹⁴ и не более 20 000 шагов.')
-    count = int((end - start) / step)
+    count = int((Fraction(end) - Fraction(start)) / Fraction(step))
     xs = [start + i * step for i in range(count + 1)]
     if count == 0 or end - xs[-1] > 4 * ulp(end):
         xs.append(end)
